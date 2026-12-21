@@ -29,7 +29,7 @@ import io, os, sys
 try:
     import railroad
     from railroad import (Diagram, Terminal, NonTerminal, Optional, Sequence,
-                          Choice, OneOrMore)
+                          Choice, OneOrMore, Stack)
 except ImportError:
     sys.exit("error: the 'railroad-diagrams' package is required "
              "(pip install railroad-diagrams)")
@@ -123,6 +123,10 @@ DIAGRAMS = {
     # their own top-level branches. The structure follows fetchconfig.pl's own
     # argument validation: the mutual-exclusion set; -m needs -g; -D needs
     # -z/-Z/-o/-e; -T needs -D (or a db/rename/clean mode); -P is fetch-only.
+    # fetchconfig.pl has many mutually-exclusive operating modes, so the command
+    # line is drawn in two parts (IBM "syntax fragment" style): this overview
+    # keeps the top-level shape narrow, and the "operating mode" referenced here
+    # is expanded as its own fragment (cli-fetchconfig-modes) below.
     'cli-fetchconfig': Diagram(
         Terminal('fetchconfig.pl'),
         Choice(4,
@@ -136,38 +140,49 @@ DIAGRAMS = {
                 OneOrMore(Choice(0,
                     Sequence(Terminal('-devices='), NonTerminal('file')),
                     Sequence(Terminal('-line='), NonTerminal('text')))),
-                Choice(0,
-                    _o(_v('-P', 'N')),                                   # fetch all devices
-                    Sequence(Terminal('-g'), NonTerminal('dev-id'),
-                             _o(Sequence(Terminal('-n'), NonTerminal('N'),
-                                         _o(_v('-m', 'M')))),
-                             _of()),
-                    Sequence(Terminal('-l'), NonTerminal('dev-id'), _of()),
-                    Sequence(Terminal('-z'), NonTerminal('dev-id'), _odt(), _of()),
-                    Sequence(Terminal('-Z'), _odt(), _of()),
-                    Sequence(Terminal('-s'), NonTerminal('dev-id'), _of()),
-                    Sequence(Terminal('-S'), _of()),
-                    Sequence(Terminal('-o'), _odt(), _of()),
-                    Sequence(Terminal('-e'), _odt(), _of()),
-                    Sequence(Terminal('-t | --list-template'), _of()),
-                    Sequence(Terminal('--list-allowed-dirs'), _of()),
-                    Sequence(Terminal('--list-credentials'), _of()),
-                    Sequence(Terminal('--db-backfill'), _ot()),
-                    Sequence(Terminal('--rename-device-id'),
-                             Terminal('--old'), NonTerminal('dev-id'),
-                             Terminal('--new'), NonTerminal('dev-id'), _ot()),
-                    Sequence(Terminal('--replay-db-change'), _ot()),
-                    Sequence(Terminal('--clean-lock-dir'),
-                             _o(NonTerminal('days')), _ot()),
-                ))),
+                NonTerminal('operating mode'))),
     ),
+
+    # The "operating mode" fragment: exactly ONE mode is chosen. Wide branches
+    # are stacked so the fragment fits a narrow A4/letter manual column; its
+    # height is paginated by the manual renderer (md2ibm cuts between branches).
+    'cli-fetchconfig-modes': Diagram(
+        Choice(0,
+            _o(_v('-P', 'N')),                                       # fetch all devices
+            Stack(
+                Sequence(Terminal('-g'), NonTerminal('dev-id')),
+                _o(Sequence(Terminal('-n'), NonTerminal('N'), _o(_v('-m', 'M')))),
+                _of()),
+            Sequence(Terminal('-l'), NonTerminal('dev-id'), _of()),
+            Sequence(Terminal('-z'), NonTerminal('dev-id'), _odt(), _of()),
+            Sequence(Terminal('-Z'), _odt(), _of()),
+            Sequence(Terminal('-s'), NonTerminal('dev-id'), _of()),
+            Sequence(Terminal('-S'), _of()),
+            Sequence(Terminal('-o'), _odt(), _of()),
+            Sequence(Terminal('-e'), _odt(), _of()),
+            Sequence(Terminal('-t | --list-template'), _of()),
+            Sequence(Terminal('--list-allowed-dirs'), _of()),
+            Sequence(Terminal('--list-credentials'), _of()),
+            Sequence(Terminal('--db-backfill'), _ot()),
+            Stack(
+                Terminal('--rename-device-id'),
+                Sequence(Terminal('--old'), NonTerminal('dev-id'),
+                         Terminal('--new'), NonTerminal('dev-id')),
+                _ot()),
+            Sequence(Terminal('--replay-db-change'), _ot()),
+            Sequence(Terminal('--clean-lock-dir'),
+                     _o(NonTerminal('days')), _ot()),
+        )),
 
     'cli-fc-snmp-inventory': Diagram(
         Terminal('fc-snmp-inventory.pl'),
         Choice(2,
             Terminal('-V | --version'),
             Terminal('-h | --help'),
-            Sequence(
+            # Stacked (not one wide row) so the diagram stays narrow enough for
+            # a paginated A4/letter manual: the three parts are drawn one above
+            # the next, and the v3 auth/priv options stack too.
+            Stack(
                 # common options, any combination
                 _o(OneOrMore(Choice(0,
                     _v('-p', 'port'), _v('-t', 'timeout'), _v('-r', 'retries'),
@@ -175,15 +190,17 @@ DIAGRAMS = {
                     Sequence(Terminal('-i'), _o(Terminal('-b')))))),   # -b only with -i
                 # credentials: SNMP v1/v2c (community) OR v3 (user + auth/priv)
                 Choice(0,
-                    Sequence(_o(Sequence(Terminal('-v'), NonTerminal('1 | 2c'))),
-                             _o(_v('-c', 'community'))),
-                    Sequence(Terminal('-v'), Terminal('3'),
-                             Terminal('-u'), NonTerminal('user'),
-                             _o(_v('-l', 'level')),
-                             _o(Sequence(Terminal('-a'), NonTerminal('md5 | sha'))),
-                             _o(_v('-A', 'authpass')),
-                             _o(Sequence(Terminal('-x'), NonTerminal('des | aes'))),
-                             _o(_v('-X', 'privpass')))),
+                    Stack(_o(Sequence(Terminal('-v'), NonTerminal('1 | 2c'))),
+                          _o(_v('-c', 'community'))),
+                    Stack(
+                        Sequence(Terminal('-v'), Terminal('3'),
+                                 Terminal('-u'), NonTerminal('user')),
+                        _o(OneOrMore(Choice(0,
+                            _v('-l', 'level'),
+                            Sequence(Terminal('-a'), NonTerminal('md5 | sha')),
+                            _v('-A', 'authpass'),
+                            Sequence(Terminal('-x'), NonTerminal('des | aes')),
+                            _v('-X', 'privpass')))))),
                 NonTerminal('HOST'),
             )),
     ),
@@ -193,16 +210,17 @@ DIAGRAMS = {
         Choice(2,
             Terminal('--help'),
             Terminal('-V | --version'),
-            Sequence(
-                Terminal('-h'), NonTerminal('host'),                 # required
+            # Stacked to fit a narrow A4/letter manual column.
+            Stack(
+                Sequence(Terminal('-h'), NonTerminal('host')),       # required
                 _o(OneOrMore(Choice(0,
                     _v('-o', 'base'), _v('-m', 'secret'),
                     Terminal('--no-auto-secrets'), _v('--timeout', 'N')))),
                 # transport: ssh (with -u/-p) or telnet (neither)
                 Choice(0,
-                    Sequence(_o(Terminal('-t ssh')),
-                             _o(_v('-u', 'user')),
-                             _o(Sequence(Terminal('-p'), _o(NonTerminal('password'))))),
+                    Stack(_o(Terminal('-t ssh')),
+                          _o(_v('-u', 'user')),
+                          _o(Sequence(Terminal('-p'), _o(NonTerminal('password'))))),
                     Terminal('-t telnet')))),
     ),
 
@@ -211,8 +229,9 @@ DIAGRAMS = {
         Choice(2,
             Terminal('--help'),
             Terminal('-V | --version'),
-            Sequence(
-                Terminal('-f'), NonTerminal('session.hex'),          # required
+            # Stacked to fit a narrow A4/letter manual column.
+            Stack(
+                Sequence(Terminal('-f'), NonTerminal('session.hex')),   # required
                 _o(Sequence(Terminal('-t'), Choice(0, Terminal('ssh'), Terminal('telnet')))),
                 _o(_v('-o', 'out.tmpl')))),
     ),

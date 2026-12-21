@@ -783,7 +783,14 @@ are mutually exclusive are runtime rules, spelled out in the groups below.
 
 ```railroad
 cli-fetchconfig
-Pick one operating mode: each branch of the lower fork is a mode, carrying only the modifiers valid with it. At least one device source (`-devices=` / `-line=`) precedes every mode. `-v` / `-V` / `--version`, `-h` / `--help`, and the `--check-template` / `--template-syntax` checks stand alone and need no device table.
+The overall command line. `-v` / `-V` / `--version`, `-h` / `--help`, and the `--check-template` / `--template-syntax` checks stand alone and need no device table. Every other run takes at least one device source (`-devices=` / `-line=`), then exactly one *operating mode*, expanded below.
+```
+
+The operating mode -- pick exactly one; each path carries only the modifiers valid with it:
+
+```railroad
+cli-fetchconfig-modes
+One operating mode. `-m` needs `-g`; `-D` deletes with `-z` / `-Z` / `-o` / `-e`; `-T` previews a `-D` / db / rename / clean run; `-P` is fetch-only.
 ```
 
 #### Device source {.flag-group}
