@@ -57,6 +57,35 @@ def have_mmdc():
     except Exception:
         return False
 
+def _harden_svg(path, key):
+    """Make an embedded mmdc SVG robust against CSS cross-contamination from the
+    other inline SVGs on the same HTML page. Two problems:
+
+    1. mmdc gives every SVG the same root id="my-svg" and scopes its whole
+       <style> to "#my-svg ...", so with two such SVGs on a page (the state
+       machine and the railroad-ebnf in README.generic-model) each one's rules
+       match the other. Rename the id (and every #my-svg / url(#my-svg-*)
+       reference) to a value unique to this diagram.
+
+    2. mermaid's railroad-ebnf SVG carries class="railroad-diagram" -- the same
+       class the static (Python railroad-diagrams) CLI diagrams use. Those static
+       SVGs embed a GLOBAL rule `svg.railroad-diagram text{text-anchor:middle}`
+       in their own <style>; on a page that has both, it re-anchors the ebnf
+       rule-name labels to middle, so they centre on x=0, fall outside the
+       viewBox and clip on the left. mmdc leaves the rule names at the SVG
+       default (start) with no explicit rule, so the global one wins. Add an
+       explicit, id-scoped text-anchor:start to the rule-name rule; its
+       specificity (one id + one class) outranks `svg.railroad-diagram text`
+       (two elements + one class), so it wins regardless of page context."""
+    uid = 'mmd-' + key
+    svg = open(path, 'r', encoding='utf-8').read()
+    svg = svg.replace('my-svg', uid)   # id="my-svg", #my-svg in <style>, url(#my-svg-gradient), aria refs
+    # Pin the railroad rule-name anchor (no-op for non-railroad diagrams).
+    svg = re.sub(r'(\.railroad-rule-name\{(?:(?!text-anchor)[^}])*?)\}',
+                 r'\1text-anchor:start;}', svg)
+    open(path, 'w', encoding='utf-8').write(svg)
+
+
 def main():
     if not have_mmdc():
         sys.stderr.write("gen-mermaid-svg.py: 'mmdc' not found. Install with:\n"
@@ -82,6 +111,7 @@ def main():
             if os.path.isfile(CSSFILE):
                 cmd += ['-C', CSSFILE]
             subprocess.check_call(cmd)
+            _harden_svg(out, key)
             made += 1
             sys.stderr.write("  wrote %s\n" % out)
         finally:

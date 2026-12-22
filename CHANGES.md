@@ -75,7 +75,18 @@
   tools record-session.pl / generate_template.pl (README.generic-model). The
   generic-model template grammar also gained an EBNF listing and a Mermaid
   railroad-ebnf diagram; the doc renderer's Mermaid pin moved to 12.4.1 (matching
-  fetchconfig-web). Punctuation across the docs was normalized to ASCII (no
+  fetchconfig-web), with a committed mmdc SVG shown as an instant/offline
+  fallback. Fixed the railroad-ebnf clipping its left-hand rule-name labels:
+  (a) mermaid's railroad-ebnf SVG carries class="railroad-diagram", the same
+  class the static (Python) CLI railroad SVGs use, and those embed a global
+  `svg.railroad-diagram text{text-anchor:middle}` -- on a page with both, it
+  centred the ebnf rule names on x=0 so they fell outside the viewBox; the
+  rule-name anchor is now pinned to start (id-scoped in the committed SVG, and in
+  the page CSS for the live render); (b) mmdc gave every embedded SVG the same
+  id="my-svg", so two on one page cross-styled -- each committed SVG now gets a
+  unique id; (c) after rendering, the page re-fits each Mermaid diagram's viewBox
+  to its true content bounds (getBBox), the same crop mermaid-cli applies to the
+  committed SVG. Punctuation across the docs was normalized to ASCII (no
   em-dashes) and spelling to one convention.
 + -P parallel fetch: fixed the work distribution. Workers shared one pipe and read
   it buffered, so one worker's stdio buffer could slurp a chunk (starving the rest)

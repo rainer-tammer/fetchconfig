@@ -1357,7 +1357,14 @@ The Perl module dependency matrix                                    DEPENDENCIE
     The two diagrams in this guide are ASCII in the Markdown (readable on
     GitHub and offline) and rendered Mermaid in the generated HTML. The HTML
     loads Mermaid from a pinned CDN (mermaid@12.4.1, matching fetchconfig-web);
-    a committed fallback SVG renders the diagram offline, and Mermaid upgrades
-    it
-    live when the CDN is reachable. The surrounding text needs no network.
+    a committed SVG (tools/gen-mermaid-svg.py via mmdc) is shown immediately
+    and renders the diagram offline, and Mermaid upgrades it live when the CDN
+    is
+    reachable. After rendering, the page re-fits each diagram's viewBox to its
+    true content bounds (getBBox): Mermaid's railroad-ebnf lays out
+    responsively and, in a wide column, can place the rule-name labels outside
+    the
+    viewBox it writes, clipping them on the left -- the re-fit (the same crop
+    mermaid-cli applies to the committed SVG) grows the box to include them. The
+    surrounding text needs no network.
 

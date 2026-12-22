@@ -231,23 +231,18 @@
     color:var(--accent);
   }
   .mermaid{
-    /* A mermaid block is a <pre>, so it would otherwise inherit the dark code
-       background/border/padding. Render the diagram on the page background. */
+    /* Live-rendered diagram: drop the dark <pre> code styling and render on the
+       page background, left-aligned so a wide diagram scrolls rightward. */
     margin:1.5rem 0;
-    text-align:center;
+    text-align:left;
     background:transparent;
     color:inherit;
     border:0;
     padding:0;
     overflow-x:auto;
   }
-  /* Until mermaid.js has rendered a block (it stamps data-processed on success),
-     keep the raw diagram source hidden so it is never shown as a wall of text --
-     during the CDN load, or if the runtime is blocked/unavailable. mermaid still
-     measures and renders normally while it is hidden; the element reveals itself
-     the moment it is processed. */
-  figure.diagram{margin:1.5rem 0;text-align:center;}
-  .diagram-svg{display:block;}
+  figure.diagram{margin:1.5rem 0;text-align:left;}
+  .diagram-svg{display:block;overflow-x:auto;text-align:left;}
   .diagram-svg svg{max-width:100%;height:auto;}
   /* Railroad (syntax) diagrams are static SVG with black connectors and light
      green boxes, so they sit on a light panel in BOTH themes (readable either
@@ -255,10 +250,20 @@
   figure.railroad{margin:1.6rem 0;}
   figure.railroad .diagram-svg{background:#fbfbf7;border:1px solid #d9d9cf;border-radius:8px;padding:16px 14px;overflow-x:auto;text-align:left;}
   figure.railroad figcaption{font-size:0.85rem;color:var(--text-muted);margin-top:8px;text-align:left;}
-  /* keep raw mermaid source hidden until rendered */
+  /* The static (Python) railroad SVGs embed a global inline style
+     `svg.railroad-diagram text{text-anchor:middle}`. mermaid's railroad-ebnf SVG
+     carries the same class="railroad-diagram", so on a page with both, that rule
+     re-anchors the ebnf rule-name labels to middle -- they centre on x=0, fall
+     outside the viewBox and clip on the left. Pin them back to start (this
+     selector is more specific, so it wins) for the live render; the committed
+     SVG already carries an id-scoped version of the same fix. */
+  svg.railroad-diagram text.railroad-rule-name{text-anchor:start;}
+  /* The committed, pre-rendered mmdc SVG is shown immediately as the fallback;
+     once live mermaid renders (it stamps data-processed) the raw source reveals
+     as the diagram and the fallback SVG is hidden. If the runtime/CDN is
+     unavailable the committed SVG simply stays. */
   .mermaid:not([data-processed]){display:none;}
   .mermaid[data-processed]{display:block;}
-  /* once live mermaid has rendered, hide the embedded SVG fallback */
   .mermaid[data-processed] + .diagram-svg{display:none;}
   .hero p.lede{
     font-size:1.13rem;

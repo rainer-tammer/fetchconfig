@@ -366,23 +366,18 @@ STYLE = r"""<style>
     color:var(--accent);
   }
   .mermaid{
-    /* A mermaid block is a <pre>, so it would otherwise inherit the dark code
-       background/border/padding. Render the diagram on the page background. */
+    /* Live-rendered diagram: drop the dark <pre> code styling and render on the
+       page background, left-aligned so a wide diagram scrolls rightward. */
     margin:1.5rem 0;
-    text-align:center;
+    text-align:left;
     background:transparent;
     color:inherit;
     border:0;
     padding:0;
     overflow-x:auto;
   }
-  /* Until mermaid.js has rendered a block (it stamps data-processed on success),
-     keep the raw diagram source hidden so it is never shown as a wall of text --
-     during the CDN load, or if the runtime is blocked/unavailable. mermaid still
-     measures and renders normally while it is hidden; the element reveals itself
-     the moment it is processed. */
-  figure.diagram{margin:1.5rem 0;text-align:center;}
-  .diagram-svg{display:block;}
+  figure.diagram{margin:1.5rem 0;text-align:left;}
+  .diagram-svg{display:block;overflow-x:auto;text-align:left;}
   .diagram-svg svg{max-width:100%;height:auto;}
   /* Railroad (syntax) diagrams are static SVG with black connectors and light
      green boxes, so they sit on a light panel in BOTH themes (readable either
@@ -390,10 +385,20 @@ STYLE = r"""<style>
   figure.railroad{margin:1.6rem 0;}
   figure.railroad .diagram-svg{background:#fbfbf7;border:1px solid #d9d9cf;border-radius:8px;padding:16px 14px;overflow-x:auto;text-align:left;}
   figure.railroad figcaption{font-size:0.85rem;color:var(--text-muted);margin-top:8px;text-align:left;}
-  /* keep raw mermaid source hidden until rendered */
+  /* The static (Python) railroad SVGs embed a global inline style
+     `svg.railroad-diagram text{text-anchor:middle}`. mermaid's railroad-ebnf SVG
+     carries the same class="railroad-diagram", so on a page with both, that rule
+     re-anchors the ebnf rule-name labels to middle -- they centre on x=0, fall
+     outside the viewBox and clip on the left. Pin them back to start (this
+     selector is more specific, so it wins) for the live render; the committed
+     SVG already carries an id-scoped version of the same fix. */
+  svg.railroad-diagram text.railroad-rule-name{text-anchor:start;}
+  /* The committed, pre-rendered mmdc SVG is shown immediately as the fallback;
+     once live mermaid renders (it stamps data-processed) the raw source reveals
+     as the diagram and the fallback SVG is hidden. If the runtime/CDN is
+     unavailable the committed SVG simply stays. */
   .mermaid:not([data-processed]){display:none;}
   .mermaid[data-processed]{display:block;}
-  /* once live mermaid has rendered, hide the embedded SVG fallback */
   .mermaid[data-processed] + .diagram-svg{display:none;}
   .hero p.lede{
     font-size:1.13rem;
@@ -1564,15 +1569,43 @@ nav = nav_html()
 sections = chr(10).join(sec_html)
 intro_body = render_body(_intro_body_lines).strip() if any(l.strip() for l in _intro_body_lines) else ''
 
-# Pull in the Mermaid runtime only when a document actually used a ```mermaid
-# fence (DEVELOPER.md). This is the only external asset beyond Google Fonts, and
-# only for those documents; everything else stays fully self-contained.
+# Mermaid runtime, pulled from a pinned CDN only on pages that use a ```mermaid
+# fence. A committed mmdc SVG (tools/gen-mermaid-svg.py, same 12.4.1) is shown
+# immediately as the fallback and stays if the CDN is unreachable.
+#
+# After rendering we re-fit every diagram's viewBox to its true content bounds
+# (getBBox). mermaid's railroad-ebnf-beta lays out responsively and, at a wide
+# content column, places the rule-name labels (e.g. "state_header =") at
+# negative x while still writing viewBox="0 0 W H" -- so the labels fall outside
+# the viewBox and clip on the left. mermaid-cli already crops to content when it
+# writes the committed SVG; this does the same for the live render. The viewBox
+# is only ever grown (union with the current box), so correct diagrams are
+# untouched. We wait for document.fonts.ready first so the geometry is measured
+# against the final (IBM Plex Sans) metrics, not a transient fallback.
 if _uses_mermaid[0]:
     mermaid_script = (
         u'<script type="module">\n'
         u'  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs";\n'
-        u'  mermaid.initialize({ startOnLoad: true, theme: "neutral",'
+        u'  mermaid.initialize({ startOnLoad: false, theme: "neutral",'
         u' themeVariables: { fontFamily: "\'IBM Plex Sans\', ui-sans-serif, sans-serif", fontSize: "14px" } });\n'
+        u'  function fitDiagram(svg){\n'
+        u'    try {\n'
+        u'      var b = svg.getBBox(), p = 6;\n'
+        u'      var vb = (svg.getAttribute("viewBox") || "").split(/[ ,]+/).map(Number);\n'
+        u'      var x0 = b.x - p, y0 = b.y - p, x1 = b.x + b.width + p, y1 = b.y + b.height + p;\n'
+        u'      if (vb.length === 4) {\n'
+        u'        x0 = Math.min(vb[0], x0); y0 = Math.min(vb[1], y0);\n'
+        u'        x1 = Math.max(vb[0] + vb[2], x1); y1 = Math.max(vb[1] + vb[3], y1);\n'
+        u'      }\n'
+        u'      svg.setAttribute("viewBox", x0 + " " + y0 + " " + (x1 - x0) + " " + (y1 - y0));\n'
+        u'      svg.style.maxWidth = (x1 - x0) + "px";\n'
+        u'    } catch (e) {}\n'
+        u'  }\n'
+        u'  window.addEventListener("load", async function(){\n'
+        u'    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}\n'
+        u'    try { await mermaid.run(); } catch (e) {}\n'
+        u'    document.querySelectorAll(".mermaid[data-processed] svg").forEach(fitDiagram);\n'
+        u'  });\n'
         u'</script>'
     )
 else:

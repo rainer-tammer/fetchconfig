@@ -343,11 +343,11 @@ footer { color: var(--muted); font-size: .85em; border-top: 1px solid var(--line
 """
 
 
-MERMAID_HEAD = (
-    '<script type="module">\n'
-    'import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs";\n'
-    'mermaid.initialize({ startOnLoad: true, securityLevel: "strict" });\n'
-    '</script>\n')
+# md2html produces the plain ASCII/text companions and LICENSE.html, none of
+# which contain Mermaid -- the styled diagram pages are rendered by render-doc.py
+# (which loads Mermaid and embeds the committed fallback SVG). So this stays
+# empty; kept as a named constant only so build_page's signature is unchanged.
+MERMAID_HEAD = ''
 
 
 def build_page(title, body_html, toc_html, source_name, uses_mermaid=False):

@@ -231,23 +231,18 @@
     color:var(--accent);
   }
   .mermaid{
-    /* A mermaid block is a <pre>, so it would otherwise inherit the dark code
-       background/border/padding. Render the diagram on the page background. */
+    /* Live-rendered diagram: drop the dark <pre> code styling and render on the
+       page background, left-aligned so a wide diagram scrolls rightward. */
     margin:1.5rem 0;
-    text-align:center;
+    text-align:left;
     background:transparent;
     color:inherit;
     border:0;
     padding:0;
     overflow-x:auto;
   }
-  /* Until mermaid.js has rendered a block (it stamps data-processed on success),
-     keep the raw diagram source hidden so it is never shown as a wall of text --
-     during the CDN load, or if the runtime is blocked/unavailable. mermaid still
-     measures and renders normally while it is hidden; the element reveals itself
-     the moment it is processed. */
-  figure.diagram{margin:1.5rem 0;text-align:center;}
-  .diagram-svg{display:block;}
+  figure.diagram{margin:1.5rem 0;text-align:left;}
+  .diagram-svg{display:block;overflow-x:auto;text-align:left;}
   .diagram-svg svg{max-width:100%;height:auto;}
   /* Railroad (syntax) diagrams are static SVG with black connectors and light
      green boxes, so they sit on a light panel in BOTH themes (readable either
@@ -255,10 +250,20 @@
   figure.railroad{margin:1.6rem 0;}
   figure.railroad .diagram-svg{background:#fbfbf7;border:1px solid #d9d9cf;border-radius:8px;padding:16px 14px;overflow-x:auto;text-align:left;}
   figure.railroad figcaption{font-size:0.85rem;color:var(--text-muted);margin-top:8px;text-align:left;}
-  /* keep raw mermaid source hidden until rendered */
+  /* The static (Python) railroad SVGs embed a global inline style
+     `svg.railroad-diagram text{text-anchor:middle}`. mermaid's railroad-ebnf SVG
+     carries the same class="railroad-diagram", so on a page with both, that rule
+     re-anchors the ebnf rule-name labels to middle -- they centre on x=0, fall
+     outside the viewBox and clip on the left. Pin them back to start (this
+     selector is more specific, so it wins) for the live render; the committed
+     SVG already carries an id-scoped version of the same fix. */
+  svg.railroad-diagram text.railroad-rule-name{text-anchor:start;}
+  /* The committed, pre-rendered mmdc SVG is shown immediately as the fallback;
+     once live mermaid renders (it stamps data-processed) the raw source reveals
+     as the diagram and the fallback SVG is hidden. If the runtime/CDN is
+     unavailable the committed SVG simply stays. */
   .mermaid:not([data-processed]){display:none;}
   .mermaid[data-processed]{display:block;}
-  /* once live mermaid has rendered, hide the embedded SVG fallback */
   .mermaid[data-processed] + .diagram-svg{display:none;}
   .hero p.lede{
     font-size:1.13rem;
@@ -622,7 +627,7 @@
 <p>+ DB history outbox drain is now concurrency- and crash-safe without a lock, so two fetchconfig runs may share a repository (e.g. overlapping cron jobs). Each spool file is claimed by an atomic rename to &lt;repo&gt;/.db-&lt;pid&gt;-&lt;ts&gt;.draining.&lt;pid&gt; before it is read, so exactly one drainer processes a file (no double-apply, and no duplicate device_inventory_component rows); a failed drain renames the file back and stops in order; a file orphaned by a crashed drainer is reclaimed on a later run (dead-PID detection, with the db_max_outbox_days drop as backstop). No config or schema change.</p>
 <p>+ DEVELOPER-GUIDE: the &quot;Call graph -- core &lt;-&gt; model &lt;-&gt; Abstract&quot; diagram is now a vertical layout that renders at full size (was shrunk to unreadable width).</p>
 <p>+ CLI: every tool now prints its version with both -V and --version. fetchconfig gained -V (alongside -v / --version). fc-snmp-inventory&#x27;s -V / --script-version is now also reachable as --version; its SNMP protocol version keeps -v and its long name becomes --snmp-version (was --version). record-session.pl and generate_template.pl already accepted -V / --version.</p>
-<p>+ Docs: every command-line tool now has a railroad (syntax) diagram of its options -- fetchconfig.pl (README), fc-snmp-inventory.pl, and the template tools record-session.pl / generate_template.pl (README.generic-model). The generic-model template grammar also gained an EBNF listing and a Mermaid railroad-ebnf diagram; the doc renderer&#x27;s Mermaid pin moved to 12.4.1 (matching fetchconfig-web). Punctuation across the docs was normalized to ASCII (no em-dashes) and spelling to one convention.</p>
+<p>+ Docs: every command-line tool now has a railroad (syntax) diagram of its options -- fetchconfig.pl (README), fc-snmp-inventory.pl, and the template tools record-session.pl / generate_template.pl (README.generic-model). The generic-model template grammar also gained an EBNF listing and a Mermaid railroad-ebnf diagram; the doc renderer&#x27;s Mermaid pin moved to 12.4.1 (matching fetchconfig-web), with a committed mmdc SVG shown as an instant/offline fallback. Fixed the railroad-ebnf clipping its left-hand rule-name labels: (a) mermaid&#x27;s railroad-ebnf SVG carries class=&quot;railroad-diagram&quot;, the same class the static (Python) CLI railroad SVGs use, and those embed a global <code>svg.railroad-diagram text{text-anchor:middle}</code> -- on a page with both, it centred the ebnf rule names on x=0 so they fell outside the viewBox; the rule-name anchor is now pinned to start (id-scoped in the committed SVG, and in the page CSS for the live render); (b) mmdc gave every embedded SVG the same id=&quot;my-svg&quot;, so two on one page cross-styled -- each committed SVG now gets a unique id; (c) after rendering, the page re-fits each Mermaid diagram&#x27;s viewBox to its true content bounds (getBBox), the same crop mermaid-cli applies to the committed SVG. Punctuation across the docs was normalized to ASCII (no em-dashes) and spelling to one convention.</p>
 <p>+ -P parallel fetch: fixed the work distribution. Workers shared one pipe and read it buffered, so one worker&#x27;s stdio buffer could slurp a chunk (starving the rest) and a chunk boundary could split a device id between two workers (a device silently skipped or misprocessed) at fleet scale. Workers now pull one whole id at a time under an exclusive lock, read unbuffered (fetchconfig::Tools::dequeue).</p>
 <p>+ --rename-device-id no longer races an in-flight backup of the same device. A fetch releases the device-table lock after parsing, so a rename could move a device&#x27;s files/.status and queue its DB rename while a backup of it was still running. The rename now also takes that device&#x27;s own backup lock (when lock=on) and refuses (exit 2, retryable) if a backup holds it.</p>
 <p>+ dump_config: a backup is no longer failed when make_path reports a benign error for a shared date directory that a concurrent -P worker created at the same instant (older File::Path); the directory existing is treated as success.</p>
